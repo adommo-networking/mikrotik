@@ -1,0 +1,1159 @@
+#########################################################################################################
+# ISP Configurations.
+# Router Configurations.
+# Hotspot Configurations.
+# SNMP Configurations.
+# Variables.
+# Configure WAN Ports.
+# Configure LAN Ports.
+# Enable/Disable Wi-Fi.
+# Configure Network Bridges.
+# Configure DHCP Server.
+# Configure IP Pool.
+# Assign Static IPs.
+# Configure DNS.
+# Configure Hotspot.
+# Create Address Lists.
+# Configure Mangle Rules.
+# Configure IP Routes.
+# Configure Load Balancing.
+# Configure WAN Failover.
+# Configure Port Forwarding.
+# Block :: SYN Flood Attackers.
+# Block :: Port Scanners.
+# Configure Hotspot Filters.
+# Configure Wake-on-LAN Scripts.
+# Configure Vacation Scripts.
+# Configure SNMP.
+# Other Settings.
+# Manage System Users.
+#########################################################################################################
+
+
+
+
+#########################################################################################################
+# ISP Configurations.
+#########################################################################################################
+:global wanConfig { \
+    { \
+        name="isp1"; \
+        ip="203.0.113.10"; \
+        address="203.0.113.10/32"; \
+        gateway="198.51.100.1"; \
+        canary="1.1.1.1"; \
+        threshold="30000000"; \
+        service={"192.0.2.10"}; \
+        failover="1.1.1.1"; \
+        pppoe={ \
+            user="isp_username_1"; \
+            password="isp_password_1"; \
+            peerdns="no"; \
+            defaultroute="no" \
+        } \
+    }; \
+    { \
+        name="isp2"; \
+        ip="203.0.113.20"; \
+        address="203.0.113.20/32"; \
+        gateway="198.51.100.2"; \
+        canary="9.9.9.9"; \
+        threshold="30000000"; \
+        service={"192.0.2.0/24"}; \
+        failover="9.9.9.9"; \
+        pppoe={ \
+            user="isp_username_2"; \
+            password="isp_password_2"; \
+            peerdns="no"; \
+            defaultroute="no" \
+        } \
+    } \
+}
+
+:global wanDNS { \
+    "8.8.4.4"; \
+    "8.8.8.8" \
+}
+
+
+
+
+#########################################################################################################
+# Router Configurations.
+#########################################################################################################
+:global routerName "edge-router"
+:global timeZone "UTC"
+:global testSetup "no"
+
+:global enableWifi "no"
+:global wifiSSID "guest-wifi"
+
+:global lanPorts {"port1";"port2";"port3"}
+:global lanAddress "192.168.88.0/24"
+
+:global serverConfig { \
+    { \
+        name="server1"; \
+        ip="192.168.88.100"; \
+        destinations="80,443"; \
+        targets="80,443"; \
+        client="1:02:00:00:00:00:01"; \
+        mac="02:00:00:00:00:01" \
+    } \
+}
+
+:global routerServices { \
+    { \
+        port=80; \
+        service="www" \
+    }; \
+    { \
+        port=8728; \
+        service="api" \
+    }; \
+    { \
+        port=8291; \
+        service="winbox" \
+    }; \
+    { \
+        port=22; \
+        service="ssh" \
+    } \
+}
+
+:global systemUsers { \
+    { \
+        user="admin_user"; \
+        password="secure_admin_password"; \
+        group="full" \
+    } \
+}
+
+
+
+
+#########################################################################################################
+# HotSpot Configurations.
+#########################################################################################################
+:global enableHotSpot "yes"
+
+:global hotSpotConfig { \
+    { \
+        address="10.1.0.1/24"; \
+        gateway="10.1.0.0"; \
+        ippool="10.1.0.2-10.1.0.254"; \
+        dns="guest.local"; \
+        dhcp={ \
+            address="10.1.0.0/24"; \
+            gateway="10.1.0.1" \
+        }; \
+        profiles={ \
+            { \
+                name="Default Users"; \
+                addresslist="HotSpotUsers"; \
+                users={ \
+                    { \
+                        name="02:00:00:00:01:01"; \
+                        password="02:00:00:00:01:01"; \
+                        clientid="1:02:00:00:00:01:01"; \
+                        address="10.1.0.150"; \
+                        comment="Example Device" \
+                    } \
+                } \
+            } \
+        } \
+    } \
+}
+
+
+
+
+#########################################################################################################
+# SNMP Configurations.
+#########################################################################################################
+:global enableSNMP "yes"
+
+:global snmpConfig { \
+    contact="admin@example.com"; \
+    location="Office HQ" \
+}
+
+:global accessLists { \
+    { \
+        list="ExampleAllowed"; \
+        address="10.0.0.50"; \
+        comment="Example allow list entry" \
+    } \
+}
+
+
+
+
+#########################################################################################################
+# Variables.
+#########################################################################################################
+:global wanPortCount 0
+:global portCount 0
+:global arrayToString ""
+:global primaryWAN ""
+:global currentPointer 0
+:global wanConnectionType ""
+:global prevSingleName ""
+:global prevSingleInterface ""
+:global prevSingleThreshold ""
+
+
+
+
+#########################################################################################################
+# Configure WAN Ports.
+#########################################################################################################
+:foreach i in=$wanConfig do={
+	:set wanPortCount ($wanPortCount+1)
+	:set portCount ($portCount+1)
+
+    :local singleName ($i->"name")
+
+	/interface
+    	set "ether$portCount" name="WAN-$singleName"
+
+	:if ($portCount > 1) do={
+		/interface bridge port
+			remove [find interface="WAN-$singleName"]
+
+		/interface list member
+			add interface="WAN-$singleName" \
+				list="WAN"
+	}
+
+	:if ($portCount = 1) do={
+        :set primaryWAN ($singleName)
+
+		/ip dhcp-client
+    		remove [find interface="WAN-$singleName"]
+	}
+
+	:if ($i->"pppoe"->"user" != "") do={
+        :local singlePPPOEUser ($i->"pppoe"->"user")
+        :local singlePPPOEPWD ($i->"pppoe"->"password")
+        :local singlePPPOEDNS ($i->"pppoe"->"peerdns")
+        :local singlePPPOERoute ($i->"pppoe"->"defaultroute")
+
+		/interface pppoe-client
+			add name="PPPOE-$singleName" \
+				user=$singlePPPOEUser \
+				password=$singlePPPOEPWD \
+				interface="WAN-$singleName" \
+				use-peer-dns=$singlePPPOEDNS \
+				add-default-route=$singlePPPOERoute \
+				disabled=no
+
+		/interface list member
+			add interface="PPPOE-$singleName" \
+				list="WAN"
+	}
+
+	:if ($i->"pppoe"->"user" = "") do={
+        :local singleAddress ($i->"address")
+        :local singleGateway ($i->"gateway")
+
+		/ip address
+			add address=$singleAddress \
+				network=$singleGateway \
+				interface="WAN-$singleName"
+	}
+}
+
+
+
+
+#########################################################################################################
+# Configure LAN Ports.
+#########################################################################################################
+/interface
+
+:foreach i in=$lanPorts do={
+	:set portCount ($portCount+1)
+
+    set "ether$portCount" name="LAN-$i"
+}
+
+
+
+
+#########################################################################################################
+# Enable/Disable Wi-Fi
+#########################################################################################################
+/interface wireless
+
+set wlan1 name=wLAN \
+    ssid=$wifiSSID
+
+:if ($enableWifi = "yes") do={
+	enable wLAN
+} else={
+    disable wLAN
+}
+
+
+
+
+#########################################################################################################
+# Configure Network Bridges.
+#########################################################################################################
+/interface bridge
+	set bridge name="bridge LAN"
+
+:if ($enableHotSpot = "yes") do={
+	add name="bridge wLAN"
+
+	port
+	    set [find interface="wLAN"] bridge="bridge wLAN"
+	    set [find interface="LAN-deco"] bridge="bridge wLAN"
+}
+
+
+
+
+#########################################################################################################
+# Configure DHCP server.
+#########################################################################################################
+/ip dhcp-server set defconf name="DHCP Server LAN"
+
+/ip dhcp-server network set [find comment="defconf"] comment="DHCP Server Network LAN"
+
+
+
+
+#########################################################################################################
+# Configure IP Pool.
+#########################################################################################################
+/ip pool
+   set default-dhcp name="IP Pool LAN"
+
+
+
+
+#########################################################################################################
+# Assign Static IPs.
+#########################################################################################################
+/ip dhcp-server lease
+
+:foreach i in=$serverConfig do={
+    :local serverIP ($i->"ip")
+    :local serverClient ($i->"client")
+    :local serverMac ($i->"mac")
+
+	add address=$serverIP \
+        client-id=$serverClient \
+		mac-address=$serverMac
+}
+
+
+
+
+#########################################################################################################
+# Configure DNS.
+#########################################################################################################
+:set arrayToString ""
+
+:foreach i in=$wanDNS do={
+	:if ($arrayToString != "") do={
+		:set arrayToString "$arrayToString,$i"
+	} else={
+		:set arrayToString "$i"
+	}
+}
+
+/ip dns
+   set servers=$arrayToString
+
+
+
+
+#########################################################################################################
+# Configure Hotspot.
+#########################################################################################################
+:if ($enableHotSpot = "yes") do={
+    :foreach i in=$hotSpotConfig do={
+        :local singleAddress ($i->"address")
+        :local singleGateway ($i->"gateway")
+        :local singleIPPool ($i->"ippool")
+        :local singleDNS ($i->"dns")
+        :local singleDHCPNetwork ($i->"dhcp")
+        :local singleProfiles ($i->"profiles")
+
+        :local dhcpAddress ($singleDHCPNetwork->"address")
+        :local dhcpGateway ($singleDHCPNetwork->"gateway")
+
+        /ip address
+            add address=$singleAddress \
+                interface="bridge wLAN"
+
+        /ip pool
+            add name="IP Pool wLAN" \
+                ranges=$singleIPPool
+
+        /ip dhcp-server
+            add name="DHCP Server wLAN" \
+                interface="bridge wLAN" \
+                address-pool="IP Pool wLAN"
+            enable "DHCP Server wLAN"
+
+        /ip dhcp-server network
+            add address=$dhcpAddress \
+                gateway=$dhcpGateway \
+                comment="DHCP Server Network wLAN"
+
+        /ip firewall address-list
+            add address=$dhcpAddress \
+                list="NetworkInfra"
+
+            add address=$dhcpAddress \
+                list="HotSpot"
+
+            add address=$dhcpAddress \
+                list="InternalClients"
+
+        /ip hotspot profile
+            add name="Server Profile wLAN" \
+                hotspot-address=$dhcpGateway \
+                dns-name="" \
+                login-by=http-chap,mac \
+                mac-auth-mode=mac-as-username-and-password
+
+        /ip hotspot
+            add name="Server wLAN" \
+                interface="bridge wLAN" \
+                address-pool="IP Pool wLAN" \
+                profile="Server Profile wLAN"
+            enable "Server wLAN"
+
+        :foreach j in=$singleProfiles do={
+            :local singleProfileName ($j->"name")
+            :local singleProfileAddressList ($j->"addresslist")
+
+            /ip hotspot user profile
+                add name=$singleProfileName \
+                    address-list=$singleProfileAddressList
+
+            :local usersLoop ($j->"users")
+
+            :foreach k in=$usersLoop do={
+                :local singleUserName ($k->"name")
+                :local singleUserPassword ($k->"password")
+                :local singleUserComment ($k->"comment")
+                :local singleUserAddress ($k->"address")
+                :local singleUserClientID ($k->"clientid")
+
+                /ip hotspot user
+                    add server="Server wLAN" \
+                        profile=$singleProfileName \
+                        name=$singleUserName \
+                        password=$singleUserPassword \
+                        mac-address=$singleUserName \
+                        comment=$singleUserComment
+
+                /ip dhcp-server lease
+                    add address=$singleUserAddress \
+                        client-id=$singleUserClientID \
+                        mac-address=$singleUserName \
+                        server="DHCP Server wLAN" \
+                        comment=$singleUserComment
+            }
+        }
+    }
+
+    /ip hotspot user profile
+        add name="Guest Users" \
+            address-list="HotSpotGuest"
+
+    /ip hotspot user
+        add server="Server wLAN" \
+            profile="Guest Users" \
+            name="guest" \
+            password="guest" \
+            comment="Guest User"
+}
+
+
+
+
+#########################################################################################################
+# Create Address Lists.
+#########################################################################################################
+/ip firewall address-list
+
+:foreach i in=$wanConfig do={
+    :local singleName ($i->"name")
+    :local singleIP ($i->"ip")
+    :local singleService ($i->"service")
+
+    add address=$singleIP \
+        list="NetworkInfra"
+
+    :foreach j in=$singleService do={
+        add address=$j \
+            list="services-$singleName"
+    }
+}
+
+    add address=$lanAddress \
+        list="NetworkInfra"
+
+    add address=$lanAddress \
+        list="LAN"
+
+    add address=$lanAddress \
+        list="InternalClients"
+
+:foreach i in=$accessLists do={
+    :local alList ($i->"list")
+    :local alAddr ($i->"address")
+    :local alComment ($i->"comment")
+
+    add address=$alAddr \
+        list=$alList \
+        comment=$alComment
+}
+
+
+
+
+#########################################################################################################
+# Configure Mangle Rules.
+#########################################################################################################
+/ip firewall mangle
+
+    add	chain=prerouting \
+        src-address-list="NetworkInfra" \
+        dst-address-list="NetworkInfra"
+
+    # Mark Connections.
+    :foreach i in=$wanConfig do={
+        :if ($i->"pppoe"->"user" != "") do={
+            :set wanConnectionType "PPPOE"
+        } else={
+            :set wanConnectionType "WAN"
+        }
+
+        :local singleName ($i->"name")
+        :local singleInterface "$wanConnectionType-$singleName"
+
+        add	chain=input	\
+            in-interface=$singleInterface connection-mark=no-mark \
+            action=mark-connection \
+            new-connection-mark="$singleName->ROS"
+    }
+
+
+    # Mark Routes.
+    :foreach i in=$wanConfig do={
+        :local singleName ($i->"name")
+
+        add	chain=output \
+            connection-mark="$singleName->ROS" \
+            action=mark-routing \
+            new-routing-mark="route_$singleName"
+    }
+
+
+    # Mark Connections.
+    :foreach i in=$wanConfig do={
+        :if ($i->"pppoe"->"user" != "") do={
+            :set wanConnectionType "PPPOE"
+        } else={
+            :set wanConnectionType "WAN"
+        }
+
+        :local singleName ($i->"name")
+        :local singleInterface "$wanConnectionType-$singleName"
+
+        add	chain=forward \
+            in-interface=$singleInterface connection-mark=no-mark \
+            action=mark-connection \
+            new-connection-mark="$singleName->LAN"
+    }
+
+
+    # Mark Routes.
+    :foreach i in=$wanConfig do={
+        :local singleName ($i->"name")
+
+        add	chain=prerouting \
+            src-address-list="InternalClients" connection-mark="$singleName->LAN" \
+            action=mark-routing \
+            new-routing-mark="route_$singleName"
+    }
+
+    # Mark Connections.
+    add	chain=prerouting \
+        connection-mark=no-mark \
+        src-address-list="InternalClients" dst-address-list=!"NetworkInfra" dst-address-type=!local \
+        action=mark-connection \
+        new-connection-mark="LAN->WAN"
+
+    # Mark Routes.
+    :foreach i in=$wanConfig do={
+        :local singleName ($i->"name")
+
+        add	chain=prerouting \
+            src-address-list="InternalClients" connection-mark="LAN->WAN" \
+            dst-address-list="services-$singleName" \
+            action=mark-routing \
+            new-routing-mark="route_$singleName" passthrough=no
+    }
+
+    # Mark Routes (PCC Load Balancing).
+    :local pccIndex 0
+    :foreach i in=$wanConfig do={
+        :local singleName ($i->"name")
+        :local lbComment "the load balancing is here."
+        :if ($pccIndex > 0) do={
+            :set lbComment "the load balancing is here ($singleName)."
+        }
+
+        add	chain=prerouting \
+            src-address-list="InternalClients" connection-mark="LAN->WAN" \
+            per-connection-classifier="both-addresses:$wanPortCount/$pccIndex" \
+            action=mark-routing \
+            new-routing-mark="route_$singleName" \
+            passthrough=yes \
+            comment=$lbComment
+
+        :set pccIndex ($pccIndex+1)
+    }
+
+    # Mark Connections.
+    :foreach i in=$wanConfig do={
+        :local singleName ($i->"name")
+
+        add	chain=prerouting \
+            connection-mark="LAN->WAN" routing-mark="route_$singleName" \
+            action=mark-connection \
+            new-connection-mark="sticky_$singleName"
+    }
+
+    # Mark Routes.
+    :foreach i in=$wanConfig do={
+        :local singleName ($i->"name")
+
+        add	chain=prerouting \
+            src-address-list="InternalClients" connection-mark="sticky_$singleName" \
+            action=mark-routing \
+            new-routing-mark="route_$singleName"
+    }
+
+
+
+
+#########################################################################################################
+# Configure IP Routes.
+#########################################################################################################
+:set currentPointer 0
+
+/ip route
+
+:foreach i in=$wanConfig do={
+    :local singleName ($i->"name")
+    :local singleGateway ($i->"gateway")
+    :local singleCanary ($i->"canary")
+
+    add dst-address="$singleCanary/32" \
+        gateway=$singleGateway \
+        scope=10 \
+        target-scope=10 \
+        comment="Recursive canary for $singleName"
+}
+
+:foreach i in=$wanConfig do={
+    :set currentPointer ($currentPointer+1)
+
+    :local singleName ($i->"name")
+    :local singleCanary ($i->"canary")
+
+    add	gateway=$singleCanary \
+        target-scope=11 \
+        check-gateway=ping \
+        distance=$currentPointer \
+        comment="Route to $singleName."
+}
+
+:local rosVersion [:pick [/system resource get version] 0 1]
+
+:foreach i in=$wanConfig do={
+    :local singleName ($i->"name")
+    :local singleCanary ($i->"canary")
+
+    :if ($rosVersion = "7") do={
+        /routing table
+        :if ([:len [find name="route_$singleName"]] = 0) do={
+            add name="route_$singleName" fib
+        }
+        /ip route
+        add	gateway=$singleCanary \
+            target-scope=11 \
+            routing-table="route_$singleName" \
+            check-gateway=ping \
+            distance=1
+    } else={
+        /ip route
+        add	gateway=$singleCanary \
+            target-scope=11 \
+            routing-mark="route_$singleName" \
+            check-gateway=ping \
+            distance=1
+    }
+
+    :foreach j in=$wanConfig do={
+        :local backupName ($j->"name")
+        :local backupCanary ($j->"canary")
+        :if ($backupName != $singleName) do={
+            :if ($rosVersion = "7") do={
+                /ip route
+                add	gateway=$backupCanary \
+                    target-scope=11 \
+                    routing-table="route_$singleName" \
+                    check-gateway=ping \
+                    distance=2 \
+                    comment="Fallback to $backupName from route_$singleName"
+            } else={
+                /ip route
+                add	gateway=$backupCanary \
+                    target-scope=11 \
+                    routing-mark="route_$singleName" \
+                    check-gateway=ping \
+                    distance=2 \
+                    comment="Fallback to $backupName from route_$singleName"
+            }
+        }
+    }
+}
+
+
+
+
+#########################################################################################################
+# Configure Load Balancing.
+#########################################################################################################
+/tool traffic-monitor
+
+:set currentPointer 0
+
+:if ($wanPortCount > 1) do={
+    :foreach i in=$wanConfig do={
+        :set currentPointer ($currentPointer+1)
+
+        :if ($i->"pppoe"->"user" != "") do={
+            :set wanConnectionType "PPPOE"
+        } else={
+            :set wanConnectionType "WAN"
+        }
+
+        :local singleName ($i->"name")
+        :local singleThreshold ($i->"threshold")
+        :local singleInterface "$wanConnectionType-$singleName"
+
+        :if ($currentPointer = 1) do={
+            :set prevSingleName ($singleName)
+            :set prevSingleInterface $singleInterface
+            :set prevSingleThreshold ($singleThreshold)
+        } else={
+            :if ($currentPointer > 1) do={
+                add interface=$prevSingleInterface name="LB-$prevSingleName" \
+                    on-event="log warning \"LB Debug :: $prevSingleName got overloaded, switching to $singleName\";/ip firewall mangle set [find comment=\"the load balancing is here.\"] new-routing-mark=\"route_$singleName\";/ip route set [find comment=\"Route to $prevSingleName.\"] distance=2;/ip route set [find comment=\"Route to $singleName.\"] distance=1;" \
+                    threshold=$prevSingleThreshold \
+                    traffic=received
+
+                :set prevSingleName ($singleName)
+                :set prevSingleInterface $singleInterface
+                :set prevSingleThreshold ($singleThreshold)
+            }
+        }
+    }
+
+    add interface=$prevSingleInterface name="LB-$prevSingleName" \
+    on-event="log warning \"LB Debug :: $prevSingleName got overloaded, switching to $primaryWAN\";/ip firewall mangle set [find comment=\"the load balancing is here.\"] new-routing-mark=\"route_$primaryWAN\";/ip route set [find comment=\"Route to $primaryWAN.\"] distance=1;/ip route set [find comment=\"Route to $prevSingleName.\"] distance=2;" \
+        threshold=$prevSingleThreshold \
+        traffic=received
+}
+
+
+
+
+#########################################################################################################
+# Configure WAN Failover.
+#########################################################################################################
+/tool netwatch
+
+:if ($wanPortCount > 1) do={
+    :foreach i in=$wanConfig do={
+        :local singleName ($i->"name")
+        :local singleFailover ($i->"failover")
+
+        add host=$singleFailover \
+            down-script="/ip route disable [find comment=\"Route to $singleName.\"]" \
+            up-script="/ip route enable [find comment=\"Route to $singleName.\"]" \
+            interval=10s
+    }
+}
+
+
+
+
+#########################################################################################################
+# Configure Port Forwardings.
+#########################################################################################################
+/ip firewall nat
+
+:foreach i in=$serverConfig do={
+    :local serverName ($i->"name")
+    :local serverIP ($i->"ip")
+    :local serverDestinations ($i->"destinations")
+    :local serverTargets ($i->"targets")
+
+    :foreach j in=$wanConfig do={
+    	:local singleName ($j->"name")
+        :local singleIP ($j->"ip")
+
+        /ip firewall nat
+
+            add chain=dstnat \
+                protocol=tcp \
+                dst-address=$singleIP dst-port=$serverDestinations \
+                action=dst-nat \
+                to-addresses=$serverIP to-ports=$serverTargets \
+                comment="Expose the services on $serverName to $singleName."
+    }
+
+    /ip firewall nat
+
+        add	chain=srcnat \
+            protocol=tcp dst-port=$serverDestinations out-interface="bridge LAN" \
+            src-address=$lanAddress \
+            dst-address=$serverIP \
+            action=masquerade
+}
+
+/ip firewall nat
+
+    add chain=srcnat \
+        action=masquerade \
+        out-interface-list="WAN" \
+        ipsec-policy=out,none
+
+:if ($enableHotSpot = "yes") do={
+    :foreach i in=$hotSpotConfig do={
+        :local singleAddress ($i->"address")
+
+        /ip firewall nat
+            add action=masquerade chain=srcnat \
+                comment="masquerade hotspot network" \
+                src-address=$singleAddress
+    }
+}
+
+
+
+
+#########################################################################################################
+# Scope FastTrack & Block :: SYN Flood Attackers.
+#########################################################################################################
+/ip firewall filter
+
+    :local fasttrackRule [find comment="defconf: fasttrack"]
+    :if ([:len $fasttrackRule] > 0) do={
+        set $fasttrackRule connection-mark=no-mark
+    }
+
+    :local inDropRule [find comment="defconf: drop all not coming from LAN"]
+    :if ([:len $inDropRule] > 0) do={
+        add chain=input \
+            src-address-list="SynFlooders" \
+            action=drop \
+            place-before=$inDropRule \
+            comment="Block the syn SynFlooders address list connection."
+
+        add chain=input \
+            in-interface-list=WAN \
+            protocol=tcp tcp-flags=syn connection-limit=30,32 \
+            action=add-src-to-address-list \
+            address-list="SynFlooders" address-list-timeout=30m \
+            place-before=$inDropRule \
+            comment="Add the Syn Flood IP to the SynFlooders address list."
+    } else={
+        add chain=input \
+            src-address-list="SynFlooders" \
+            action=drop \
+            comment="Block the syn SynFlooders address list connection."
+
+        add chain=input \
+            in-interface-list=WAN \
+            protocol=tcp tcp-flags=syn connection-limit=30,32 \
+            action=add-src-to-address-list \
+            address-list="SynFlooders" address-list-timeout=30m \
+            comment="Add the Syn Flood IP to the SynFlooders address list."
+    }
+
+
+
+
+#########################################################################################################
+# Block :: Port Scanners.
+#########################################################################################################
+/ip firewall filter
+
+    :if ([:len $inDropRule] > 0) do={
+        add chain=input \
+            in-interface-list=WAN \
+            protocol=tcp psd=21,3s,3,1 \
+            action=add-src-to-address-list \
+            address-list="PortScanners" address-list-timeout=1w \
+            place-before=$inDropRule \
+            comment="The port scanner has detected."
+    } else={
+        add chain=input \
+            in-interface-list=WAN \
+            protocol=tcp psd=21,3s,3,1 \
+            action=add-src-to-address-list \
+            address-list="PortScanners" address-list-timeout=1w \
+            comment="The port scanner has detected."
+    }
+
+    :if ([:len $fasttrackRule] > 0) do={
+        add chain=forward \
+            src-address-list="PortScanners" \
+            action=drop \
+            place-before=$fasttrackRule \
+            comment="Block the port scanners address list connection."
+    } else={
+        add chain=forward \
+            src-address-list="PortScanners" \
+            action=drop \
+            comment="Block the port scanners address list connection."
+    }
+
+
+
+
+#########################################################################################################
+# HotSpot Filters.
+#########################################################################################################
+/ip firewall filter
+
+:if ($enableHotSpot = "yes") do={
+	add	chain=input \
+        src-address-list="HotSpot" \
+        protocol=udp \
+        dst-port=67,68 \
+        action=accept \
+        comment="Allow DHCP from Hotspot"
+
+	add	chain=input \
+        src-address-list="HotSpot" \
+        protocol=udp \
+        dst-port=53 \
+        action=accept \
+        comment="Allow DNS UDP from Hotspot"
+
+	add	chain=input \
+        src-address-list="HotSpot" \
+        protocol=tcp \
+        dst-port=53 \
+        action=accept \
+        comment="Allow DNS TCP from Hotspot"
+
+	add	chain=input \
+        src-address-list="HotSpot" \
+        protocol=tcp \
+        dst-port=80,443 \
+        action=accept \
+        comment="Allow Hotspot HTTP/HTTPS login portal"
+
+	add	chain=input \
+        src-address-list="HotSpot" \
+        action=drop \
+        comment="Block Hotspot access to administrative interfaces"
+
+	add	chain=forward \
+        src-address-list="HotSpotAllowed" \
+        dst-address-list="HotSpot" \
+        action=accept \
+        comment="Allow to access HotSpot devices."
+
+	add	chain=forward \
+        src-address-list="HotSpotPCAllowed" \
+        dst-address-list="HotSpotPC" \
+        action=accept \
+        comment="Allow to access HotSpot PC."
+
+	add	chain=forward \
+        src-address-list="HotSpotIoTAllowed" \
+        dst-address-list="HotSpotIoT" \
+        action=accept \
+        comment="Allow to access HotSpot IoT devices."
+
+	add	chain=forward \
+        src-address-list="HotSpotMobileAllowed" \
+        dst-address-list="HotSpotMobile" \
+        action=accept \
+        comment="Allow to access HotSpot Mobile devices."
+
+	add	chain=forward \
+        src-address-list="HotSpotMobileGuestAllowed" \
+        dst-address-list="HotSpotMobileGuest" \
+        action=accept \
+        comment="Allow to access HotSpot Mobile Guest devices."
+
+	add	chain=forward \
+        src-address-list="HotSpotGuestAllowed" \
+        dst-address-list="HotSpotGuest" \
+        action=accept \
+        comment="Allow to access HotSpot Guest devices."
+
+	add	chain=forward \
+        src-address-list="LANAllowed" \
+        dst-address-list="LANDevice" \
+        action=accept \
+        comment="Allow to access LAN devices."
+
+    add	chain=forward \
+        src-address-list="LAN" \
+        dst-address-list="HotSpot" \
+        action=drop \
+        comment="Block LAN devices from accessing HotSpot devices."
+
+    add	chain=forward \
+        src-address-list="HotSpot" \
+        dst-address-list="LAN" \
+        action=drop \
+        comment="Block HotSpot devices from accessing LAN devices."
+}
+
+
+
+
+#########################################################################################################
+# Configure Wake-on-LAN Scripts.
+#########################################################################################################
+/system script
+
+:foreach i in=$serverConfig do={
+    :local serverName ($i->"name")
+    :local serverIP ($i->"ip")
+    :local serverMac ($i->"mac")
+    :local firstUser ($systemUsers->0)
+    :local scriptOwner ($firstUser->"user")
+
+	add dont-require-permissions=no name="wol $serverName" owner=$scriptOwner \
+	policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon \
+	source="/tool wol interface=LAN-$serverName mac=$serverMac"
+}
+
+
+
+
+#########################################################################################################
+# Configure Vacation Scripts.
+#########################################################################################################
+/system script
+
+    :local firstUser ($systemUsers->0)
+    :local scriptOwner ($firstUser->"user")
+
+	add dont-require-permissions=no name="vacationStart" owner=$scriptOwner \
+		policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon \
+		source="/ip firewall filter disable [find comment=\"defconf: drop all not coming from LAN\"]"
+
+	add dont-require-permissions=no name="vacationEnd" owner=$scriptOwner \
+		policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon \
+		source="/ip firewall filter enable [find comment=\"defconf: drop all not coming from LAN\"]"
+
+
+
+
+#########################################################################################################
+# Configure SNMP.
+#########################################################################################################
+:if ($enableSNMP = "yes") do={
+    :local singleContact ($snmpConfig->"contact")
+    :local singleLocation ($snmpConfig->"location")
+
+    /snmp
+        set enabled=yes \
+            contact=$singleContact \
+            location=$singleLocation
+}
+
+
+
+
+#########################################################################################################
+# Other Settings.
+#########################################################################################################
+/ip neighbor discovery-settings
+    set discover-interface-list=none
+
+/tool bandwidth-server
+    set enabled=no
+
+:if ($testSetup != "yes") do={
+    /ip service
+
+    :foreach i in=$routerServices do={
+        :local singlePort ($i->"port")
+        :local singleService ($i->"service")
+
+        set $singleService port=$singlePort
+    }
+}
+
+/ip service
+    disable api,api-ssl,ftp,telnet
+
+/tool graphing interface
+  add allow-address=$lanAddress
+
+/system identity
+    set name=$routerName
+
+/system clock
+    set time-zone-name=$timeZone
+
+/tool mac-server
+    set allowed-interface-list=none
+
+/tool mac-server ping
+    set enabled=no
+
+/ip proxy
+    set enabled=no
+
+/ip socks
+    set enabled=no
+
+/ip upnp
+    set enabled=no
+
+/ip cloud
+    set ddns-enabled=no update-time=no
+
+
+
+
+#########################################################################################################
+# Manage System Users.
+#########################################################################################################
+/user
+
+:foreach i in=$systemUsers do={
+    :local singleUser ($i->"user")
+    :local singlePWD ($i->"password")
+    :local singleGroup ($i->"group")
+
+    add name=$singleUser \
+        password=$singlePWD \
+        group=$singleGroup
+}
+
+remove [find name=admin]

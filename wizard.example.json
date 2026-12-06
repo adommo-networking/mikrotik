@@ -1,0 +1,122 @@
+{
+  "router_name": "edge-router",
+  "time_zone": "UTC",
+  "test_setup": "no",
+  "enable_wifi": "no",
+  "wifi_ssid": "guest-wifi",
+  "lan_ports": [
+    "port1",
+    "port2",
+    "port3"
+  ],
+  "lan_address": "192.168.88.0/24",
+  "dns_servers": [
+    "8.8.4.4",
+    "8.8.8.8"
+  ],
+  "system_users": [
+    {
+      "user": "admin_user",
+      "password": "secure_admin_password",
+      "group": "full"
+    }
+  ],
+  "router_services": [
+    {
+      "port": 80,
+      "service": "www"
+    },
+    {
+      "port": 8728,
+      "service": "api"
+    },
+    {
+      "port": 8291,
+      "service": "winbox"
+    },
+    {
+      "port": 22,
+      "service": "ssh"
+    }
+  ],
+  "lan_servers": [
+    {
+      "name": "server1",
+      "ip": "192.168.88.100",
+      "destinations": "80,443",
+      "targets": "80,443",
+      "client": "1:02:00:00:00:00:01",
+      "mac": "02:00:00:00:00:01"
+    }
+  ],
+  "wans": [
+    {
+      "name": "isp1",
+      "ip": "203.0.113.10",
+      "address": "203.0.113.10/32",
+      "gateway": "198.51.100.1",
+      "canary": "1.1.1.1",
+      "threshold": "30000000",
+      "service": [
+        "192.0.2.10"
+      ],
+      "failover": "1.1.1.1",
+      "pppoe_user": "isp_username_1",
+      "pppoe_password": "isp_password_1"
+    },
+    {
+      "name": "isp2",
+      "ip": "203.0.113.20",
+      "address": "203.0.113.20/32",
+      "gateway": "198.51.100.2",
+      "canary": "9.9.9.9",
+      "threshold": "30000000",
+      "service": [
+        "192.0.2.0/24"
+      ],
+      "failover": "9.9.9.9",
+      "pppoe_user": "isp_username_2",
+      "pppoe_password": "isp_password_2"
+    }
+  ],
+  "enable_hotspot": "yes",
+  "hotspot": [
+    {
+      "address": "10.1.0.1/24",
+      "gateway": "10.1.0.0",
+      "ippool": "10.1.0.2-10.1.0.254",
+      "dns": "guest.local",
+      "dhcp": {
+        "address": "10.1.0.0/24",
+        "gateway": "10.1.0.1"
+      },
+      "profiles": [
+        {
+          "name": "Default Users",
+          "addresslist": "HotSpotUsers",
+          "users": [
+            {
+              "name": "02:00:00:00:01:01",
+              "password": "02:00:00:00:01:01",
+              "clientid": "1:02:00:00:00:01:01",
+              "address": "10.1.0.150",
+              "comment": "Example Device"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "enable_snmp": "yes",
+  "snmp": {
+    "contact": "admin@example.com",
+    "location": "Office HQ"
+  },
+  "access_lists": [
+    {
+      "list": "ExampleAllowed",
+      "address": "10.0.0.50",
+      "comment": "Example allow list entry"
+    }
+  ]
+}

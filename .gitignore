@@ -1,0 +1,31 @@
+# Secrets & environment
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.pem
+*.key
+*.local.json
+*.local.rsc
+
+# RouterOS backups & generated scripts
+*.backup
+*.rsc.bak
+*.auto.rsc
+*.custom.rsc
+
+# Logs & dumps
+*.log
+*.dump
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Local AI agent config
+.agents/
+.claude/settings.local.json
+CLAUDE.local.md
+.claude/agent-memory-local/
+.gemini/.env
